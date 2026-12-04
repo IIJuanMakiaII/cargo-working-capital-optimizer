@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T04:04:07-05:00",
+  "title": "Design System: CARGO / WORKING CAPITAL",
+  "extensions": {
+    "shadows": [
+      {
+        "name": "chart-tooltip",
+        "value": "0 8px 18px rgb(2 6 23 / 35%)",
+        "purpose": "Separate transient hover data from the chart surface."
+      }
+    ],
+    "breakpoints": [
+      { "name": "compact", "value": "640px" },
+      { "name": "rail-collapse", "value": "900px" },
+      { "name": "kpi-reflow", "value": "1320px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Analysis Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Flat data surface for diagrams, charts, and sensitivity analysis.",
+      "html": "<section class=\"ds-panel\"><h2>Plano de carga ISO</h2><p>Vista lateral y planta</p></section>",
+      "css": ".ds-panel { background: #0f172a; color: #e2e8f0; border: 1px solid #1e293b; border-radius: 6px; padding: 16px; } .ds-panel h2 { color: #f1f5f9; font-size: 15px; font-weight: 700; } .ds-panel p { color: #94a3b8; font-size: 12px; }"
+    },
+    {
+      "name": "Numeric Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Editable shipment assumption with a visible cyan keyboard focus.",
+      "html": "<label class=\"ds-field\"><span>Peso bruto por caja</span><input type=\"number\" value=\"60\" /></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 7px; color: #cbd5e1; font-size: 12px; } .ds-field input { height: 36px; border: 1px solid #263449; border-radius: 4px; background: #0f172a; color: #f8fafc; padding: 0 9px; font: inherit; font-variant-numeric: tabular-nums; } .ds-field input:focus-visible { outline: 2px solid #67e8f9; outline-offset: 2px; border-color: #22d3ee; }"
+    },
+    {
+      "name": "Diagnosis Chip",
+      "kind": "chip",
+      "refersTo": "status-chip",
+      "description": "Compact label for an explicit loading diagnosis.",
+      "html": "<span class=\"ds-chip\">Se cubica por volumen</span>",
+      "css": ".ds-chip { display: inline-block; border: 1px solid #155e75; border-radius: 3px; background: #082f49; color: #a5f3fc; padding: 3px 7px; font-size: 12px; } .ds-chip:focus-visible { outline: 2px solid #67e8f9; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Logistics Control Ledger",
+    "overview": "The interface treats container planning and working capital as one operating decision. Its dark instrument-panel surfaces keep high-density shipment data legible, while cyan geometry describes physical stowage and distinct amber, violet, and rose signals separate payload, cost, and risk. The visual language is intentionally institutional and operational: square-edged fields, restrained borders, tabular figures, and concise labels keep attention on changing assumptions and the consequences they produce.",
+    "keyCharacteristics": [
+      "High-contrast, near-black logistics workspace",
+      "Cargo geometry and financial metrics share one visual hierarchy",
+      "Tabular figures and technical labels support fast comparison",
+      "Restriction states use color plus explicit text"
+    ],
+    "rules": [
+      {
+        "name": "The Constraint-First Rule",
+        "body": "A restriction is named in text as well as color; color never carries the diagnosis alone.",
+        "section": "colors"
+      },
+      {
+        "name": "The Numeric Readout Rule",
+        "body": "Use tabular numerals for every figure; keep interface text at 12px or larger.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Instrument Rule",
+        "body": "Resting panels remain flat; borders and surface tone define their boundaries.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the user-specified #090d16 canvas, #0f172a panels, and #1e293b borders.",
+      "Do show numbers with tabular figures and give technical labels at least 12px.",
+      "Do label physical and road constraints explicitly.",
+      "Do preserve a visible keyboard focus state."
+    ],
+    "donts": [
+      "Don't place decorative icons in KPI panels.",
+      "Don't rely on color alone to communicate an active restriction.",
+      "Don't imply that an estimated quote, shipment scenario, or margin is independently verified."
+    ]
+  }
+}
