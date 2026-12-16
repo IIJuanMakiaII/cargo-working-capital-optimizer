@@ -46,7 +46,16 @@ export type StowageResult = {
   payloadUtilizationPct: number;
   firstContainerWeightKg: number;
   diagnosis: "volume" | "weight" | "road";
-  roadLimitExceeded: boolean;
+  /**
+   * Límite vial por unidad (carga + tara frente a 24,5 t):
+   * ok = el llenado físico cumple; capped = obliga a cargar menos cajas por unidad;
+   * exceeded = una sola caja más la tara ya lo supera.
+   */
+  roadStatus: "ok" | "capped" | "exceeded";
+  /** Peso bruto (carga + tara) de la unidad más pesada del plan, en kg. */
+  unitGrossKg: number;
+  /** Peso bruto que tendría la unidad si solo limitaran espacio y payload. */
+  unrestrictedUnitGrossKg: number;
   floorPlacements: FloorPlacement[];
 };
 
@@ -157,7 +166,7 @@ export function calculateStowage(input: StowageInput): StowageResult {
     grossWeightKg > 0 ? Math.floor(container.payloadKg / grossWeightKg) : maxBoxesBySpace;
   const maxBoxesByRoad =
     grossWeightKg > 0
-      ? Math.floor(ROAD_PAYLOAD_LIMIT_KG / grossWeightKg)
+      ? Math.max(0, Math.floor((ROAD_PAYLOAD_LIMIT_KG - container.tareKg) / grossWeightKg))
       : maxBoxesBySpace;
   const maxBoxesPerContainer =
     fitPossible && maxBoxesByPayload > 0 && maxBoxesByRoad > 0
@@ -180,10 +189,15 @@ export function calculateStowage(input: StowageInput): StowageResult {
   const loadedBoxesFirstContainer = Math.min(safeQuantity, maxBoxesPerContainer);
   const totalContainerVolume = container.volumeM3 * containersRequired;
   const totalPayloadCapacity = container.payloadKg * containersRequired;
-  const roadLimitExceeded =
-    totalWeightKg > ROAD_PAYLOAD_LIMIT_KG && safeQuantity > 0;
+  const unrestrictedLoad = Math.min(safeQuantity, maxBySpaceAndPayload);
+  const roadStatus: StowageResult["roadStatus"] =
+    safeQuantity > 0 && fitPossible && maxBoxesByRoad === 0
+      ? "exceeded"
+      : unrestrictedLoad > maxBoxesByRoad
+        ? "capped"
+        : "ok";
 
-  const diagnosis: StowageResult["diagnosis"] = roadLimitExceeded
+  const diagnosis: StowageResult["diagnosis"] = roadStatus !== "ok"
     ? "road"
     : !fitPossible || maxBoxesBySpace < maxBoxesByPayload
       ? "volume"
@@ -215,7 +229,9 @@ export function calculateStowage(input: StowageInput): StowageResult {
         : 0,
     firstContainerWeightKg: loadedBoxesFirstContainer * grossWeightKg,
     diagnosis,
-    roadLimitExceeded,
+    roadStatus,
+    unitGrossKg: loadedBoxesFirstContainer * grossWeightKg + container.tareKg,
+    unrestrictedUnitGrossKg: unrestrictedLoad * grossWeightKg + container.tareKg,
     floorPlacements,
   };
 }

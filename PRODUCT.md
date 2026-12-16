@@ -26,14 +26,14 @@ Users adjust cargo, container, freight, transit, inventory, and WACC assumptions
 
 - The requested implementation is Next.js App Router, TypeScript, and Tailwind CSS.
 - Container dimensions, tare, payload, and volume use the three supplied ISO container specifications.
-- Road over-limit warnings use the supplied 24,500 kg payload threshold for inland Colombian road transport.
+- The road limit applies per container: the cargo weight inside one unit plus its tare must not exceed the supplied 24,500 kg reference (attributed to Invías, not independently verified). Boxes per unit are capped to respect it.
 - LCL is priced using the greater of cubic meters and metric tonnes (W/M); financial calculations use a 360-day year.
 - Preset values are supplied in the brief and have not been independently verified as real shipment records.
 - Financial and physical outputs are estimates based on user-editable assumptions, not confirmed carrier quotes or regulatory advice.
 
 ## Brand Commitments
 
-The product name is “CARGO / WORKING CAPITAL — Optimizador de Cubicaje ISO y Capital de Trabajo.” The supplied interface brief requires a dark logistics-finance terminal, with #090d16 background, #0f172a cards, and #1e293b borders.
+The product name is “CARGO / WORKING CAPITAL — Optimizador de Cubicaje ISO y Capital de Trabajo.” The visual direction is a light port-engineering drawing, specified in DESIGN.md.
 
 ## Evidence on Hand
 

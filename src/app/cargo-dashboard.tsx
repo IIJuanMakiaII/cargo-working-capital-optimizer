@@ -13,7 +13,6 @@ import {
 } from "recharts";
 import {
   CONTAINERS,
-  type ContainerId,
 } from "@/lib/containers";
 import { calculateStowage, MIN_CARTON_CM } from "@/lib/stowage";
 import LoadViewer from "@/app/load-viewer";
@@ -84,11 +83,11 @@ function ChartTooltip({
 
   return (
     <div className="chart-tooltip">
-      <p className="mb-2 text-xs text-slate-400">{number.format(label ?? 0)} m³</p>
+      <p className="tooltip-label">{number.format(label ?? 0)} m³</p>
       {payload.map((entry) => (
-        <p key={entry.name} className="mb-1 text-sm font-medium text-slate-50">
+        <p key={entry.name} className="tooltip-row">
           <span
-            className="mr-2 inline-block h-2 w-2 rounded-full"
+            className="tooltip-dot"
             style={{ backgroundColor: entry.color }}
           />
           {entry.name}: {formatCurrency(entry.value ?? 0)}
@@ -135,34 +134,6 @@ function NumericInput({
         {suffix && <span className="input-suffix">{suffix}</span>}
       </span>
     </label>
-  );
-}
-
-function Kpi({
-  label,
-  value,
-  detail,
-  accent = false,
-  stacked = false,
-}: {
-  label: string;
-  value: React.ReactNode;
-  detail: React.ReactNode;
-  accent?: boolean;
-  stacked?: boolean;
-}) {
-  return (
-    <article className="kpi-panel">
-      <p className="kpi-label">{label}</p>
-      <p
-        className={`kpi-value tabular-nums ${accent ? "text-cyan-300" : ""} ${
-          stacked ? "kpi-value-stacked" : ""
-        }`}
-      >
-        {value}
-      </p>
-      <div className="kpi-detail">{detail}</div>
-    </article>
   );
 }
 
@@ -218,15 +189,34 @@ export default function CargoDashboard() {
     () => buildComparisonCurve(financialInput),
     [financialInput],
   );
-  const diagnosisText = {
-    volume: "Se cubica por volumen",
-    weight: "Se cubica por peso",
-    road: "Excede límite vial en Colombia (>24,5 t)",
+  const tonnes = (kg: number) => `${decimal.format(kg / 1000)} t`;
+  const unitFigure = `${tonnes(stowage.unitGrossKg)} de 24,5 t por unidad`;
+  const roadByStatus = {
+    ok: { tone: "ok", badge: "Vial: cumple", figure: unitFigure, notice: null },
+    capped: {
+      tone: "alert",
+      badge: "Vial: recorta la unidad",
+      figure: unitFigure,
+      notice: `Llena por espacio y payload, cada unidad pesaría ${tonnes(stowage.unrestrictedUnitGrossKg)} con tara. El plan carga ${number.format(stowage.maxBoxesPerContainer)} cajas por contenedor para cumplir 24,5 t.`,
+    },
+    exceeded: {
+      tone: "alert",
+      badge: "Excede límite vial",
+      figure: "una caja más la tara supera 24,5 t",
+      notice: "Ninguna unidad puede salir por carretera con esta caja. Reduce el peso por caja.",
+    },
+  }[stowage.roadStatus];
+  // Sin cajas cargadas no hay unidad que evaluar.
+  const road =
+    stowage.roadStatus === "ok" && stowage.loadedBoxesFirstContainer === 0
+      ? { tone: "alert", badge: "Vial: sin carga", figure: "no hay cajas en la unidad", notice: null }
+      : roadByStatus;
+  const bindingText = {
+    volume: "se cubica por volumen",
+    weight: "se cubica por peso",
+    road: "manda el límite vial",
   }[stowage.diagnosis];
-  const badgeDiagnosisText =
-    stowage.diagnosis === "road"
-      ? "Excede límite vial (24,5 t)"
-      : diagnosisText;
+  const [tab, setTab] = useState<"cargo" | "capital">("cargo");
   const nearestWaccScenario = waccScenarios.reduce((closest, candidate) =>
     Math.abs(candidate - shipment.waccPct) < Math.abs(closest - shipment.waccPct)
       ? candidate
@@ -264,7 +254,7 @@ export default function CargoDashboard() {
 
   return (
     <main className="dashboard-shell">
-      <aside className="parameter-sidebar">
+      <header className="ops-header">
         <div className="brand-lockup">
           <div className="brand-mark" aria-hidden="true">
             <span />
@@ -272,18 +262,15 @@ export default function CargoDashboard() {
             <span />
           </div>
           <div>
-            <p className="brand-name">CARGO</p>
-            <p className="brand-subtitle">WORKING CAPITAL</p>
+            <p className="brand-name">Cargo / Working Capital</p>
+            <h1>Optimizador de Cubicaje ISO y Capital de Trabajo</h1>
           </div>
         </div>
 
-        <div className="sidebar-heading">
-          <h1>Parámetros de carga</h1>
-          <span>MODELO ACTIVO</span>
-        </div>
-
-        <label className="control-field">
-          <span>Caso de comercio exterior</span>
+        <label className="route-picker">
+          <span>
+            Caso <b>{selectedPreset.route}</b>
+          </span>
           <select
             value={presetId}
             onChange={(event) => {
@@ -299,235 +286,188 @@ export default function CargoDashboard() {
           </select>
         </label>
 
-        <div className="route-strip">
-          <span>ORIGEN → DESTINO</span>
-          <strong>{selectedPreset.route}</strong>
-        </div>
-
-        <label className="control-field">
-          <span>Contenedor ISO 668</span>
-          <select
-            value={shipment.containerId}
-            onChange={(event) => {
-              const nextContainerId = event.target.value;
-              if (nextContainerId in CONTAINERS) {
-                setShipment((current) => ({
-                  ...current,
-                  containerId: nextContainerId as ContainerId,
-                }));
-              }
-            }}
-          >
-            {Object.values(CONTAINERS).map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.id} · {item.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div className="sidebar-section">
-          <h2>Dimensión de caja</h2>
-          <div className="grid grid-cols-3 gap-2">
-            {dimensionFields.map(({ key, label }) => (
-              <NumericInput
-                key={key}
-                label={label}
-                value={shipment.dimensions[key]}
-                step={1}
-                min={MIN_CARTON_CM}
-                suffix="cm"
-                onChange={(value) => updateDimension(key, value)}
-              />
-            ))}
-          </div>
-          {dimensionFields.map(({ key, label }) => (
-            <label key={key} className="dimension-slider">
-              <span>{label}</span>
-              <input
-                type="range"
-                aria-label={`Ajustar ${label.toLowerCase()} de la caja`}
-                min={MIN_CARTON_CM}
-                max={key === "heightCm" ? 250 : 200}
-                value={shipment.dimensions[key]}
-                onChange={(event) => updateDimension(key, Number(event.target.value))}
-              />
-            </label>
+        <div className="pills" role="group" aria-label="Contenedor ISO 668">
+          {Object.values(CONTAINERS).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              title={item.name}
+              aria-pressed={shipment.containerId === item.id}
+              onClick={() => setShipment((current) => ({ ...current, containerId: item.id }))}
+            >
+              {item.id}
+            </button>
           ))}
-          <div className="mt-3">
-            <NumericInput
-              label="Peso bruto por caja"
-              value={shipment.grossWeightKg}
-              step={0.1}
-              min={0.1}
-              suffix="kg"
-              onChange={(value) => updateField("grossWeightKg", value)}
-            />
-          </div>
-          <div className="mt-3">
-            <NumericInput
-              label="Cantidad de cajas"
-              value={shipment.quantity}
-              step={1}
-              onChange={(value) => updateField("quantity", Math.floor(value))}
-            />
-          </div>
         </div>
 
-        <div className="stack-toggle">
-          <div>
-            <strong>Permite apilamiento</strong>
-            <span>{shipment.stackable ? "Carga apilable" : "Un solo nivel"}</span>
-          </div>
-          <input
-            aria-label="Permite apilamiento"
-            type="checkbox"
-            checked={shipment.stackable}
-            onChange={(event) =>
-              setShipment((current) => ({
-                ...current,
-                stackable: event.target.checked,
-              }))
-            }
-          />
-        </div>
-        {shipment.stackable && (
-          <NumericInput
-            label="Altura máxima de apilado"
-            value={shipment.maxStackHeightCm}
-            step={1}
-            suffix="cm"
-            onChange={(value) => updateField("maxStackHeightCm", value)}
-          />
-        )}
-
-        <div className="sidebar-section">
-          <h2>Capital y tarifas</h2>
-          {numericFields
-            .filter(({ key }) => !["grossWeightKg", "quantity", "maxStackHeightCm"].includes(key))
-            .map(({ key, label, step }) => (
-              <NumericInput
-                key={key}
-                label={label}
-                value={shipment[key]}
-                step={step}
-                suffix={
-                  key === "goodsValueUsd" ||
-                  key === "fclFreightUsd" ||
-                  key === "lclRateUsdPerWm"
-                    ? "USD"
-                    : key === "waccPct"
-                      ? "%"
-                      : "d"
-                }
-                onChange={(value) => updateField(key, value)}
-              />
-            ))}
-        </div>
-
-        <p className="sidebar-footnote">
-          Estimación de planeación · valida payload, dimensiones y tarifas con el
-          transportista antes del embarque.
+        <p className={`road-badge road-${road.tone}`} role="status">
+          <strong>{road.badge}</strong>
+          <span className="tabular-nums">{road.figure}</span>
         </p>
-      </aside>
+      </header>
 
-      <div className="dashboard-main">
-        <header className="topbar">
-          <div>
-            <p className="page-context">TORRE DE CONTROL / COMERCIO EXTERIOR</p>
-            <h1>Optimizador de Cubicaje ISO y Capital de Trabajo</h1>
-          </div>
-          <div className="topbar-meta">
-            <span className="live-dot" />
-            <span>COLOMBIA · PLANIFICACIÓN</span>
-          </div>
-        </header>
+      <div className="workspace">
+        <LoadViewer
+          container={container}
+          dimensions={shipment.dimensions}
+          grossWeightKg={shipment.grossWeightKg}
+          stowage={stowage}
+        />
 
-        <section className="workspace-content">
-          <section aria-label="Indicadores clave" className="kpi-grid">
-            <Kpi
-              label="CONTENEDORES REQUERIDOS"
-              value={finance.fclFeasible ? number.format(stowage.containersRequired) : "No cabe"}
-              detail={
-                <>
-                  <span className="text-cyan-300">
-                    {decimal.format(stowage.stowageFactorM3PerTonne)} m³/t
-                  </span>{" "}
-                  factor de estiba
-                </>
-              }
-              accent
-            />
-            <Kpi
-              label="OCUPACIÓN VOLUMEN / PESO"
-              value={
-                <>
-                  <span>Vol: {formatPercent(stowage.volumeUtilizationPct)}</span>
-                  <span>Peso: {formatPercent(stowage.payloadUtilizationPct)}</span>
-                </>
-              }
-              stacked
-              detail={
-                <span className={`diagnosis-badge diagnosis-${stowage.diagnosis}`}>
-                  {badgeDiagnosisText}
-                </span>
-              }
-            />
-            <Kpi
-              label="COSTO TOTAL / CAJA"
-              value={formatCurrency(finance.costPerUnitUsd, true)}
-              detail={
-                <>
-                  <span className="text-slate-300">{formatCurrency(finance.freightPerUnitUsd, true)}</span>{" "}
-                  {finance.fclFeasible ? "flete / caja" : "flete LCL / caja"}
-                </>
-              }
-            />
-            <Kpi
-              label="CAPITAL EN TRÁNSITO"
-              value={formatCurrency(finance.transitCapitalCostUsd)}
-              detail={
-                <>
+        <aside className="panel control-panel" aria-label="Indicadores y parámetros">
+          <div className="hero-kpis">
+            <div>
+              <p className="hero-label">Contenedores</p>
+              <p className="hero-value tabular-nums">
+                {finance.fclFeasible ? number.format(stowage.containersRequired) : "No cabe"}
+              </p>
+              <p className="hero-detail">
+                {shipment.containerId}, {bindingText}
+              </p>
+            </div>
+            <div>
+              <p className="hero-label">Capital en tránsito</p>
+              <p className="hero-value tabular-nums">{formatCurrency(finance.transitCapitalCostUsd)}</p>
+              <p className="hero-detail">
                 Costo de {formatCurrency(shipment.goodsValueUsd)} inmovilizados{" "}
-                {number.format(shipment.transitDays)} días (promedio anual{" "}
-                {formatCurrency(finance.averageCapitalInTransitUsd)})
-                </>
-              }
-            />
-            <Kpi
-              label="PUNTO DE EQUILIBRIO"
-              value={finance.fclFeasible ? `${decimal.format(finance.breakEvenVolumeM3)} m³` : "Sin FCL"}
-              detail={
-                finance.fclFeasible ? (
-                  <>
-                    {finance.recommendedMode} óptimo, ahorro{" "}
-                    <span className="text-emerald-300">{formatCurrency(finance.savingsUsd)}</span>
-                  </>
-                ) : (
-                  "La caja no puede cargarse en este equipo"
-                )
-              }
-            />
-          </section>
+                {number.format(shipment.transitDays)} días
+              </p>
+            </div>
+          </div>
 
-          {stowage.roadLimitExceeded && stowage.containersRequired > 0 && (
-            <div className="road-alert" role="status">
-              <strong>Alerta vial Colombia</strong>
-              <span>
-                {number.format(stowage.totalWeightTonnes)} t supera la referencia de
-                24,5 t por tractocamión 3S2 / 3S3. Planifica{" "}
-                {number.format(stowage.containersRequired)} unidades de carga vial.
-              </span>
+          <dl className="metric-rows tabular-nums">
+            <div>
+              <dt>Costo total por caja</dt>
+              <dd>{formatCurrency(finance.costPerUnitUsd, true)}</dd>
+            </div>
+            <div>
+              <dt>{finance.fclFeasible ? "Flete por caja" : "Flete LCL por caja"}</dt>
+              <dd>{formatCurrency(finance.freightPerUnitUsd, true)}</dd>
+            </div>
+            <div>
+              <dt>Ocupación volumen / peso</dt>
+              <dd>
+                {formatPercent(stowage.volumeUtilizationPct)} / {formatPercent(stowage.payloadUtilizationPct)}
+              </dd>
+            </div>
+            <div>
+              <dt>Factor de estiba</dt>
+              <dd>{decimal.format(stowage.stowageFactorM3PerTonne)} m³/t</dd>
+            </div>
+            <div>
+              <dt>Capital inmovilizado, promedio anual</dt>
+              <dd>{formatCurrency(finance.averageCapitalInTransitUsd)}</dd>
+            </div>
+            <div>
+              <dt>Punto de equilibrio</dt>
+              <dd>{finance.fclFeasible ? `${decimal.format(finance.breakEvenVolumeM3)} m³` : "Sin FCL"}</dd>
+            </div>
+            {finance.fclFeasible && (
+              <div>
+                <dt>{finance.recommendedMode} es más barato, ahorras</dt>
+                <dd className="saving">{formatCurrency(finance.savingsUsd)}</dd>
+              </div>
+            )}
+          </dl>
+
+          {road.notice && <p className="inline-notice notice-alert road-notice">{road.notice}</p>}
+
+          <div className="tabs" role="group" aria-label="Parámetros">
+            <button type="button" aria-pressed={tab === "cargo"} onClick={() => setTab("cargo")}>
+              1. Carga y Caja
+            </button>
+            <button type="button" aria-pressed={tab === "capital"} onClick={() => setTab("capital")}>
+              2. Tarifas y Capital
+            </button>
+          </div>
+
+          {tab === "cargo" ? (
+            <div className="tab-body">
+              <div className="dimension-grid">
+                {dimensionFields.map(({ key, label }) => (
+                  <div key={key}>
+                    <NumericInput
+                      label={`${label} de caja`}
+                      value={shipment.dimensions[key]}
+                      min={MIN_CARTON_CM}
+                      suffix="cm"
+                      onChange={(value) => updateDimension(key, value)}
+                    />
+                    <input
+                      type="range"
+                      aria-label={`Ajustar ${label.toLowerCase()} de la caja`}
+                      min={MIN_CARTON_CM}
+                      max={key === "heightCm" ? 250 : 200}
+                      value={shipment.dimensions[key]}
+                      onChange={(event) => updateDimension(key, Number(event.target.value))}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="field-grid">
+                <NumericInput
+                  label="Peso bruto por caja"
+                  value={shipment.grossWeightKg}
+                  step={0.1}
+                  min={0.1}
+                  suffix="kg"
+                  onChange={(value) => updateField("grossWeightKg", value)}
+                />
+                <NumericInput
+                  label="Cantidad de cajas"
+                  value={shipment.quantity}
+                  onChange={(value) => updateField("quantity", Math.floor(value))}
+                />
+                <label className="stack-toggle">
+                  <input
+                    type="checkbox"
+                    checked={shipment.stackable}
+                    onChange={(event) =>
+                      setShipment((current) => ({ ...current, stackable: event.target.checked }))
+                    }
+                  />
+                  Permite apilamiento
+                </label>
+                {shipment.stackable && (
+                  <NumericInput
+                    label="Altura máxima de apilado"
+                    value={shipment.maxStackHeightCm}
+                    suffix="cm"
+                    onChange={(value) => updateField("maxStackHeightCm", value)}
+                  />
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="tab-body field-grid">
+              {numericFields
+                .filter(({ key }) => !["grossWeightKg", "quantity", "maxStackHeightCm"].includes(key))
+                .map(({ key, label, step }) => (
+                  <NumericInput
+                    key={key}
+                    label={label}
+                    value={shipment[key]}
+                    step={step}
+                    suffix={
+                      key === "goodsValueUsd" || key === "fclFreightUsd" || key === "lclRateUsdPerWm"
+                        ? "USD"
+                        : key === "waccPct"
+                          ? "%"
+                          : "d"
+                    }
+                    onChange={(value) => updateField(key, value)}
+                  />
+                ))}
             </div>
           )}
+          <p className="panel-footnote">
+            Estimación de planeación. Valida payload, dimensiones y tarifas con el transportista
+            antes del embarque.
+          </p>
+        </aside>
+      </div>
 
-          <LoadViewer
-            container={container}
-            dimensions={shipment.dimensions}
-            grossWeightKg={shipment.grossWeightKg}
-            stowage={stowage}
-          />
-
+      <div className="analysis">
           <section className="panel chart-panel">
             <div className="section-heading">
               <div>
@@ -547,19 +487,19 @@ export default function CargoDashboard() {
                   data={comparisonCurve}
                   margin={{ top: 16, right: 20, bottom: 4, left: 8 }}
                 >
-                  <CartesianGrid stroke="#1e293b" strokeDasharray="3 5" vertical={false} />
+                  <CartesianGrid stroke="#d8dee6" strokeDasharray="3 5" vertical={false} />
                   <XAxis
                     dataKey="volumeM3"
                     type="number"
                     domain={[5, 75]}
                     ticks={[5, 15, 25, 35, 45, 55, 65, 75]}
-                    tick={{ fill: "#94a3b8", fontSize: 12 }}
+                    tick={{ fill: "#475569", fontSize: 12 }}
                     tickLine={false}
-                    axisLine={{ stroke: "#334155" }}
+                    axisLine={{ stroke: "#94a3b8" }}
                     unit=" m³"
                   />
                   <YAxis
-                    tick={{ fill: "#94a3b8", fontSize: 12 }}
+                    tick={{ fill: "#475569", fontSize: 12 }}
                     tickLine={false}
                     axisLine={false}
                     tickFormatter={(value: number) => `$${number.format(value)}`}
@@ -570,11 +510,11 @@ export default function CargoDashboard() {
                     finance.breakEvenVolumeM3 <= 75 && (
                       <ReferenceLine
                         x={finance.breakEvenVolumeM3}
-                        stroke="#fb7185"
+                        stroke="#ea580c"
                         strokeDasharray="4 4"
                         label={{
                           value: `Equilibrio ${decimal.format(finance.breakEvenVolumeM3)} m³`,
-                          fill: "#fda4af",
+                          fill: "#9a3412",
                           fontSize: 12,
                           position: "insideTopRight",
                         }}
@@ -584,19 +524,19 @@ export default function CargoDashboard() {
                     type="monotone"
                     dataKey="lclTotalUsd"
                     name="LCL"
-                    stroke="#22d3ee"
+                    stroke="#0369a1"
                     strokeWidth={2.5}
                     dot={false}
-                    activeDot={{ r: 5, fill: "#22d3ee", stroke: "#0f172a", strokeWidth: 2 }}
+                    activeDot={{ r: 5, fill: "#0369a1", stroke: "#ffffff", strokeWidth: 2 }}
                   />
                   <Line
                     type="stepAfter"
                     dataKey="fclTotalUsd"
                     name="FCL"
-                    stroke="#a78bfa"
+                    stroke="#0f172a"
                     strokeWidth={2.5}
                     dot={false}
-                    activeDot={{ r: 5, fill: "#a78bfa", stroke: "#0f172a", strokeWidth: 2 }}
+                    activeDot={{ r: 5, fill: "#0f172a", stroke: "#ffffff", strokeWidth: 2 }}
                   />
                 </LineChart>
               </ResponsiveContainer>
@@ -604,7 +544,7 @@ export default function CargoDashboard() {
             <div className="chart-footnote">
               <span>
                 Equilibrio aproximado con la densidad actual:{" "}
-                <strong className="tabular-nums text-slate-200">
+                <strong className="tabular-nums chart-figure">
                   {decimal.format(finance.breakEvenVolumeM3)} m³
                 </strong>
               </span>
@@ -675,7 +615,7 @@ export default function CargoDashboard() {
                 </tbody>
               </table>
             </div>
-            <p className="mt-3 text-xs leading-5 text-slate-500">
+            <p className="table-note">
               Incluye tránsito, CCC y los días adicionales de demora. La erosión
               de margen no se estima porque el margen comercial no forma parte de
               los datos ingresados.
@@ -697,7 +637,7 @@ export default function CargoDashboard() {
                   de la caja (L×W y W×L), y después se aplican los niveles
                   apilables dentro de la altura declarada y el volumen útil ISO.
                   La carga máxima por contenedor es el menor valor entre espacio,
-                  payload y referencia vial de 24.500 kg.
+                  payload y referencia vial: carga de la unidad más tara no mayor a 24.500 kg.
                 </p>
               </div>
               <div>
@@ -732,20 +672,11 @@ export default function CargoDashboard() {
             </div>
           </details>
 
-          <footer className="dashboard-footer">
-            <span>CARGO / WORKING CAPITAL</span>
-            <span>Modelo de planeación · resultados sujetos a validación operativa</span>
-          </footer>
-        </section>
+        <footer className="dashboard-footer">
+          <span>CARGO / WORKING CAPITAL</span>
+          <span>Modelo de planeación, resultados sujetos a validación operativa</span>
+        </footer>
       </div>
-      <div
-        hidden
-        aria-hidden="true"
-        dangerouslySetInnerHTML={{
-          __html:
-            "<!-- THESIS: Make cargo capacity and working-capital tradeoffs visible together, not as separate calculator cards. OWN-WORLD: Near-black logistics control room, slate instrument panels, cyan cargo geometry, violet and amber cost signals. STORY: Inspect the shipment, understand the binding constraint, then choose the lower total-cost mode. FIRST VIEWPORT: Parameter rail left; five decision metrics across the top; an ISO loading schematic and cost comparison below. FORM: Operate dashboard, direct specification, single-page control-room staging. -->",
-        }}
-      />
     </main>
   );
 }

@@ -3,18 +3,21 @@ import type { FloorPlacement } from "@/lib/stowage";
 
 export type ViewMode = "iso" | "top" | "side";
 
-/** Color por nivel: rampa fría; ámbar, violeta y rosa quedan reservados. */
-export const LEVEL_COLORS = ["#0e7490", "#2b5c9e", "#0f766e", "#4a5fb8"] as const;
+/** Color por nivel: rampa marítima; el naranja queda para holguras y alertas. */
+export const LEVEL_COLORS = ["#2b7fb8", "#8cc0e0", "#1f5f8b", "#5ba3cf"] as const;
 
 export const DEFAULT_YAW = Math.PI / 4;
 const PITCH = Math.atan(1 / Math.SQRT2); // isométrico verdadero
 export const MAX_DETAILED_BOXES = 6000;
 const MAX_SORTED_FLOOR = 1500;
-const EDGE = "#67e8f9";
-const FRAME = "#52647d";
-const DIM = "#94a3b8";
-const FREE = "#fbbf24";
-const FONT = '12px "SFMono-Regular", Consolas, "Liberation Mono", monospace';
+const EDGE = "#0b2f4a";
+const INK = "#0f172a";
+const FRAME = "#64748b";
+const DIM = "#475569";
+const LOAD = "#0369a1";
+const FREE = "#9a3412";
+const OK = "#15803d";
+const SHADOW = "rgb(15 23 42 / 16%)";
 
 type Point = [number, number];
 
@@ -60,7 +63,7 @@ function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number
   const w = ctx.measureText(text).width + 8;
   const left = Math.min(Math.max(2, x - w / 2), width - w - 2);
   const top = Math.min(Math.max(2, y - 9), height - 20);
-  ctx.fillStyle = "rgb(9 13 22 / 88%)";
+  ctx.fillStyle = "rgb(255 255 255 / 94%)";
   ctx.fillRect(left, top, w, 18);
   ctx.fillStyle = color;
   ctx.textAlign = "left";
@@ -152,18 +155,42 @@ function drawIso(
   const nearY = cos >= 0 ? W : 0;
   const farX = L - nearX;
   const farY = W - nearY;
+  const floorQuad: Point[] = [p(0, 0, 0), p(L, 0, 0), p(L, W, 0), p(0, W, 0)];
+  // Sombra de contacto bajo el equipo, de borde nítido.
+  polygon(ctx, floorQuad.map(([u, v]): Point => [u + 7, v + 9]), "rgb(15 23 42 / 10%)");
   ctx.lineWidth = 1;
-  polygon(ctx, [p(0, 0, 0), p(L, 0, 0), p(L, W, 0), p(0, W, 0)], "#0c1a2b", FRAME);
-  polygon(ctx, [p(farX, 0, 0), p(farX, W, 0), p(farX, W, H), p(farX, 0, H)], "rgb(30 58 84 / 28%)", FRAME);
-  polygon(ctx, [p(0, farY, 0), p(L, farY, 0), p(L, farY, H), p(0, farY, H)], "rgb(30 58 84 / 18%)", FRAME);
+  polygon(ctx, floorQuad, "#e3eaf2", FRAME);
+  polygon(ctx, [p(farX, 0, 0), p(farX, W, 0), p(farX, W, H), p(farX, 0, H)], "rgb(3 105 161 / 9%)", FRAME);
+  polygon(ctx, [p(0, farY, 0), p(L, farY, 0), p(L, farY, H), p(0, farY, H)], "rgb(3 105 161 / 5%)", FRAME);
+
+  // Puerta (x = L): dos hojas con barras de cierre. Frente (x = 0): pared corrugada.
+  const door = () => {
+    ctx.lineWidth = 2;
+    polygon(ctx, [p(L, 0, 0), p(L, W, 0), p(L, W, H), p(L, 0, H)], undefined, INK);
+    line(ctx, p(L, W / 2, 0), p(L, W / 2, H), INK);
+    for (const f of [0.17, 0.33, 0.67, 0.83]) line(ctx, p(L, W * f, 0), p(L, W * f, H), "rgb(15 23 42 / 40%)");
+  };
+  const front = () => {
+    for (let i = 1; i < 10; i += 1) line(ctx, p(0, (W * i) / 10, 0), p(0, (W * i) / 10, H), "rgb(71 85 105 / 35%)");
+  };
+  if (nearX === 0) door();
+  else front();
+
+  // Sombra que la carga proyecta sobre el piso del contenedor.
+  if (shownLevels > 0) {
+    const boxes = plan.floor.slice(0, boxesOnLevel(plan, 0));
+    const mx = Math.min(L, Math.max(...boxes.map((b) => b.xCm + b.lengthCm)) + 16);
+    const my = Math.min(W, Math.max(...boxes.map((b) => b.yCm + b.widthCm)) + 16);
+    polygon(ctx, [p(0, 0, 0), p(mx, 0, 0), p(mx, my, 0), p(0, my, 0)], SHADOW);
+  }
 
   const faces = (x0: number, y0: number, z0: number, x1: number, y1: number, color: string) => {
     const z1 = z0 + h;
     const fx = sin >= 0 ? x1 : x0;
     const fy = cos >= 0 ? y1 : y0;
-    polygon(ctx, [p(fx, y0, z0), p(fx, y1, z0), p(fx, y1, z1), p(fx, y0, z1)], shade(color, 0.72), EDGE);
-    polygon(ctx, [p(x0, fy, z0), p(x1, fy, z0), p(x1, fy, z1), p(x0, fy, z1)], shade(color, 0.92), EDGE);
-    polygon(ctx, [p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)], shade(color, 1.22), EDGE);
+    polygon(ctx, [p(fx, y0, z0), p(fx, y1, z0), p(fx, y1, z1), p(fx, y0, z1)], shade(color, 0.66), EDGE);
+    polygon(ctx, [p(x0, fy, z0), p(x1, fy, z0), p(x1, fy, z1), p(x0, fy, z1)], shade(color, 0.88), EDGE);
+    polygon(ctx, [p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)], shade(color, 1.14), EDGE);
   };
 
   ctx.lineWidth = 0.6;
@@ -191,11 +218,15 @@ function drawIso(
     }
   }
 
-  // Aristas frontales del contenedor, semitransparentes sobre la carga.
+  // Aristas cercanas del contenedor, sobre la carga.
+  if (nearX === L) door();
   ctx.lineWidth = 1;
-  polygon(ctx, [p(nearX, 0, 0), p(nearX, W, 0), p(nearX, W, H), p(nearX, 0, H)], "rgb(34 211 238 / 4%)", "rgb(148 163 184 / 60%)");
-  polygon(ctx, [p(0, nearY, 0), p(L, nearY, 0), p(L, nearY, H), p(0, nearY, H)], "rgb(34 211 238 / 4%)", "rgb(148 163 184 / 60%)");
-  polygon(ctx, [p(0, 0, H), p(L, 0, H), p(L, W, H), p(0, W, H)], undefined, "rgb(148 163 184 / 60%)");
+  polygon(ctx, [p(0, nearY, 0), p(L, nearY, 0), p(L, nearY, H), p(0, nearY, H)], undefined, "rgb(71 85 105 / 70%)");
+  polygon(ctx, [p(0, 0, H), p(L, 0, H), p(L, W, H), p(0, W, H)], undefined, "rgb(71 85 105 / 70%)");
+  const [fx, fy] = p(0, W / 2, H);
+  const [dx, dy] = p(L, W / 2, H);
+  label(ctx, "FRENTE", fx, fy - 16, INK);
+  label(ctx, "PUERTA", dx, dy - 16, INK);
 
   // Cotas exteriores, desplazadas hacia afuera de las caras cercanas.
   const gap = 18 / scale;
@@ -221,7 +252,7 @@ function drawFlat(
 ) {
   const { lengthCm: L, cartonHeightCm: h } = plan;
   const V = mode === "top" ? plan.widthCm : plan.heightCm;
-  const margin = { left: 30, right: 30, top: 34, bottom: 46 };
+  const margin = { left: 30, right: 30, top: 52, bottom: 46 };
   const scale = Math.min(
     (width - margin.left - margin.right) / L,
     (height - margin.top - margin.bottom) / V,
@@ -239,7 +270,7 @@ function drawFlat(
     ctx.strokeRect(bx, by, bw, bh);
   };
 
-  ctx.fillStyle = "#0c1a2b";
+  ctx.fillStyle = "#e3eaf2";
   ctx.fillRect(x0, y0, L * scale, V * scale);
 
   // Huella de las cajas visibles hasta el nivel elegido.
@@ -255,8 +286,10 @@ function drawFlat(
       usedL = Math.max(usedL, box.xCm + box.lengthCm);
       if (mode === "top") {
         usedV = Math.max(usedV, box.yCm + box.widthCm);
-        const fill = level === shownLevels - 1 ? color : shade(color, 0.45);
-        rect(x(box.xCm), y(box.yCm), box.lengthCm * scale, box.widthCm * scale, fill);
+        // Los niveles inferiores quedan atenuados bajo el nivel elegido.
+        ctx.globalAlpha = level === shownLevels - 1 ? 1 : 0.4;
+        rect(x(box.xCm), y(box.yCm), box.lengthCm * scale, box.widthCm * scale, color);
+        ctx.globalAlpha = 1;
       } else {
         usedV = Math.max(usedV, (level + 1) * h);
         rect(x(box.xCm), y((level + 1) * h), box.lengthCm * scale, h * scale, color);
@@ -269,10 +302,15 @@ function drawFlat(
   ctx.strokeRect(x0, y0, L * scale, V * scale);
 
   const bottom = y0 + V * scale;
+  // Puerta en el extremo derecho y frente a la izquierda.
+  ctx.lineWidth = 2;
+  for (const px of [x(L) + 4, x0 - 3]) line(ctx, [px, y0], [px, bottom], INK);
+  label(ctx, "FRENTE", x0 + 26, y0 - 36, INK);
+  label(ctx, "PUERTA", x(L) - 26, y0 - 36, INK);
   dimension(ctx, [x0, bottom + 30], [x(L), bottom + 30], `Largo ${metres(L)}`);
   dimension(ctx, [x0 - 16, y0], [x0 - 16, bottom], metres(V));
   if (usedL > 0) {
-    dimension(ctx, [x0, bottom + 12], [x(usedL), bottom + 12], `Carga ${metres(usedL)}`, EDGE);
+    dimension(ctx, [x0, bottom + 12], [x(usedL), bottom + 12], `Carga ${metres(usedL)}`, LOAD);
     if (L - usedL > 0.5) {
       dimension(ctx, [x(usedL), y0 - 14], [x(L), y0 - 14], `Libre ${metres(L - usedL)}`, FREE);
     }
@@ -286,7 +324,7 @@ function drawFlat(
   if (plan.boxCount > 0) {
     line(ctx, [x(L / 2), y0], [x(L / 2), bottom], DIM, [2, 4]);
     const cg = x(plan.weight.centerXCm);
-    const color = plan.weight.unbalanced ? "#fb7185" : "#34d399";
+    const color = plan.weight.unbalanced ? FREE : OK;
     line(ctx, [cg, y0], [cg, bottom], color, [6, 3]);
     label(ctx, "CG", cg, y0 + 10, color);
   }
@@ -300,7 +338,8 @@ export function drawLoad(
   options: { mode: ViewMode; shownLevels: number; yaw: number },
 ) {
   ctx.clearRect(0, 0, width, height);
-  ctx.font = FONT;
+  // next/font genera el nombre real de la familia; se toma del CSS del lienzo.
+  ctx.font = `12px ${getComputedStyle(ctx.canvas).fontFamily}`;
   ctx.lineJoin = "round";
   if (options.mode === "iso") drawIso(ctx, width, height, plan, options.shownLevels, options.yaw);
   else drawFlat(ctx, width, height, plan, options.shownLevels, options.mode);

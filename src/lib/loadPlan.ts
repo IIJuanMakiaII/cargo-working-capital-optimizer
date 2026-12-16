@@ -1,4 +1,4 @@
-import { type ContainerSpec, ROAD_PAYLOAD_LIMIT_KG } from "@/lib/containers";
+import type { ContainerSpec } from "@/lib/containers";
 import {
   type CargoDimensionsCm,
   type FloorPlacement,
@@ -84,9 +84,9 @@ export function buildLoadPlan(
     limit =
       max === stowage.maxBoxesBySpace
         ? "space"
-        : container.payloadKg < ROAD_PAYLOAD_LIMIT_KG
-          ? "payload"
-          : "road";
+        : stowage.roadStatus === "capped"
+          ? "road"
+          : "payload";
   }
 
   return {

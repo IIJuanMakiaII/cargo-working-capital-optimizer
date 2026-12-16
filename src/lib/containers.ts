@@ -13,6 +13,7 @@ export type ContainerSpec = {
   tareKg: number;
 };
 
+/** Referencia vial por unidad: carga de un contenedor más su tara. */
 export const ROAD_PAYLOAD_LIMIT_KG = 24_500;
 
 export const CONTAINERS: Record<ContainerId, ContainerSpec> = {

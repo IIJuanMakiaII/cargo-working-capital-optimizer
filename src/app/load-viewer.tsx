@@ -15,7 +15,7 @@ const VIEWS: { id: ViewMode; label: string }[] = [
 const LIMIT_TEXT = {
   space: "El espacio limita cada contenedor",
   payload: "El payload del equipo limita cada contenedor",
-  road: "El límite vial de 24,5 t limita cada contenedor",
+  road: "El límite vial de 24,5 t (carga + tara) limita cada contenedor",
   none: "Toda la carga cabe en un contenedor",
 };
 
@@ -86,7 +86,12 @@ export default function LoadViewer({
     };
     const observer = new ResizeObserver(render);
     observer.observe(canvas);
-    return () => observer.disconnect();
+    // Redibuja cuando la fuente de las cotas termina de cargar.
+    document.fonts.addEventListener("loadingdone", render);
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener("loadingdone", render);
+    };
   }, [plan, mode, shownLevels, yaw]);
 
   let shownBoxes = 0;
@@ -201,59 +206,64 @@ export default function LoadViewer({
           )}
         </div>
 
-        <div className="viewer-readout">
-          <Meter label="Volumen utilizado" pct={volumePct} tone="bg-cyan-400" />
-          <Meter
-            label="Payload utilizado"
-            pct={payloadPct}
-            tone="bg-amber-400"
-            marker={Math.min(99, (ROAD_PAYLOAD_LIMIT_KG / container.payloadKg) * 100)}
-          />
-          <p className="readout-note">Marca rosa: 24,5 t de carga útil vial.</p>
+        <div className="viewer-readout tabular-nums">
+          <div className="readout-block">
+            <h3>Ocupación</h3>
+            <Meter label="Volumen utilizado" pct={volumePct} tone="fill-load" />
+            <Meter
+              label="Payload utilizado"
+              pct={payloadPct}
+              tone="fill-ink"
+              marker={Math.max(0, Math.min(99, ((ROAD_PAYLOAD_LIMIT_KG - container.tareKg) / container.payloadKg) * 100))}
+            />
+            <p className="readout-note">Marca naranja: carga máxima vial (24,5 t menos tara).</p>
+          </div>
 
-          <dl className="readout-list tabular-nums">
-            <div><dt>Cajas en este contenedor</dt><dd>{integer.format(plan.boxCount)}</dd></div>
-            <div><dt>Por nivel (máx.)</dt><dd>{integer.format(plan.floor.length)}</dd></div>
-            <div><dt>Libre a lo largo</dt><dd>{two.format(plan.free.lengthCm / 100)} m</dd></div>
-            <div><dt>Libre a lo ancho</dt><dd>{two.format(plan.free.widthCm / 100)} m</dd></div>
-            <div><dt>Libre en altura</dt><dd>{two.format(plan.free.heightCm / 100)} m</dd></div>
-            <div><dt>Carga neta de tara</dt><dd>{two.format(plan.weight.cargoKg / 1000)} t</dd></div>
-            <div><dt>Bruto con tara</dt><dd>{two.format(plan.weight.grossKg / 1000)} t</dd></div>
-          </dl>
+          <div className="readout-block">
+            <h3>Unidad 1</h3>
+            <dl className="readout-list">
+              <div><dt>Cajas</dt><dd>{integer.format(plan.boxCount)}</dd></div>
+              <div><dt>Por nivel (máx.)</dt><dd>{integer.format(plan.floor.length)}</dd></div>
+              <div><dt>Libre a lo largo</dt><dd>{two.format(plan.free.lengthCm / 100)} m</dd></div>
+              <div><dt>Libre a lo ancho</dt><dd>{two.format(plan.free.widthCm / 100)} m</dd></div>
+              <div><dt>Libre en altura</dt><dd>{two.format(plan.free.heightCm / 100)} m</dd></div>
+              <div><dt>Carga</dt><dd>{two.format(plan.weight.cargoKg / 1000)} t</dd></div>
+              <div><dt>Bruto con tara</dt><dd>{two.format(plan.weight.grossKg / 1000)} t</dd></div>
+            </dl>
+          </div>
 
-          <div className="balance">
+          <div className="readout-block">
             <h3>Distribución de peso</h3>
-            <div className="balance-bar tabular-nums">
+            <div className="balance-bar">
               <span style={{ flexGrow: plan.weight.frontPct || 1 }} />
               <span style={{ flexGrow: plan.weight.rearPct || 1 }} />
             </div>
-            <div className="meter-head tabular-nums">
+            <div className="meter-head">
               <span>Frente {one.format(plan.weight.frontPct)}%</span>
               <span>Puerta {one.format(plan.weight.rearPct)}%</span>
             </div>
-            <p className="readout-note tabular-nums">
+            <p className="readout-note">
               Lados: {one.format(plan.weight.leftPct)}% / {one.format(plan.weight.rightPct)}%
             </p>
             {plan.boxCount > 0 && (
-              <p className={`inline-notice ${plan.weight.unbalanced ? "notice-amber" : "notice-cyan"}`}>
+              <p className={`inline-notice ${plan.weight.unbalanced ? "notice-alert" : "notice-load"}`}>
                 {plan.weight.unbalanced
                   ? `Desbalanceada: más del ${HALF_LENGTH_SHARE_LIMIT_PCT}% en media longitud. Redistribuye antes de cargar.`
                   : `Balance longitudinal dentro de la referencia ${HALF_LENGTH_SHARE_LIMIT_PCT}/${100 - HALF_LENGTH_SHARE_LIMIT_PCT}.`}
               </p>
             )}
+            {!stowage.fitPossible ? (
+              <p className="inline-notice notice-alert">
+                La caja excede las dimensiones interiores. Reduce la caja o elige otro contenedor.
+              </p>
+            ) : stowage.maxBoxesPerContainer === 0 ? (
+              <p className="inline-notice notice-alert">
+                Una sola caja supera el payload o, con la tara, las 24,5 t viales. Reduce el peso por caja.
+              </p>
+            ) : (
+              <p className="readout-note">{LIMIT_TEXT[plan.limit]}.</p>
+            )}
           </div>
-
-          {!stowage.fitPossible ? (
-            <p className="inline-notice notice-amber">
-              La caja excede las dimensiones interiores. Reduce la caja o elige otro contenedor.
-            </p>
-          ) : stowage.maxBoxesPerContainer === 0 ? (
-            <p className="inline-notice notice-amber">
-              Una sola caja supera el payload o las 24,5 t viales. Reduce el peso por caja.
-            </p>
-          ) : (
-            <p className="readout-note">{LIMIT_TEXT[plan.limit]}.</p>
-          )}
         </div>
       </div>
     </section>
