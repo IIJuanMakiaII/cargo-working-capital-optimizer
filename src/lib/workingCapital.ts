@@ -28,6 +28,10 @@ export type WorkingCapitalResult = {
   freightPerUnitUsd: number;
   wmPerShipment: number;
   densityTonnesPerM3: number;
+  /** false cuando ninguna caja puede cargarse en el equipo elegido (FCL no aplica). */
+  fclFeasible: boolean;
+  /** Mercancía inmovilizada en tránsito, ponderada a un año (USD-año). */
+  averageCapitalInTransitUsd: number;
 };
 
 export function calculateWorkingCapital(
@@ -51,9 +55,12 @@ export function calculateWorkingCapital(
     Math.max(0, input.fclFreightUsd) * input.stowage.containersRequired;
   const lclTotalCostUsd = lclLogisticsUsd + totalCapitalCostUsd;
   const fclTotalCostUsd = fclLogisticsUsd + totalCapitalCostUsd;
-  const recommendedMode = lclTotalCostUsd < fclTotalCostUsd ? "LCL" : "FCL";
+  const fclFeasible =
+    input.quantity <= 0 || input.stowage.containersRequired > 0;
+  const recommendedMode =
+    !fclFeasible || lclTotalCostUsd < fclTotalCostUsd ? "LCL" : "FCL";
   const totalSelectedCost =
-    Math.min(lclTotalCostUsd, fclTotalCostUsd);
+    recommendedMode === "LCL" ? lclTotalCostUsd : fclTotalCostUsd;
   const densityTonnesPerM3 =
     input.stowage.totalVolumeM3 > 0
       ? input.stowage.totalWeightTonnes / input.stowage.totalVolumeM3
@@ -80,8 +87,12 @@ export function calculateWorkingCapital(
       input.quantity > 0 ? totalSelectedCost / input.quantity : 0,
     freightPerUnitUsd:
       input.quantity > 0
-        ? Math.min(lclLogisticsUsd, fclLogisticsUsd) / input.quantity
+        ? (recommendedMode === "LCL" ? lclLogisticsUsd : fclLogisticsUsd) /
+          input.quantity
         : 0,
+    fclFeasible,
+    averageCapitalInTransitUsd:
+      (input.goodsValueUsd * Math.max(0, input.transitDays)) / 360,
     wmPerShipment,
     densityTonnesPerM3,
   };

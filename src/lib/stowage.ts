@@ -18,6 +18,8 @@ export type StowageInput = {
   container: ContainerSpec;
 };
 
+const EPSILON = 1e-6;
+
 export type FloorPlacement = {
   xCm: number;
   yCm: number;
@@ -48,70 +50,84 @@ export type StowageResult = {
   floorPlacements: FloorPlacement[];
 };
 
+/** Menor dimensión de caja que se estiba (cm); evita patrones de millones de piezas. */
+export const MIN_CARTON_CM = 5;
+
+/**
+ * Mezcla dos bloques de orientación (L×A y A×L) repartiendo el eje "across".
+ * El eje "along" se llena con tantas columnas como quepan en cada bloque.
+ */
+function splitPattern(
+  alongCm: number,
+  acrossCm: number,
+  cartonA: number,
+  cartonB: number,
+) {
+  let best = { count: 0, rowsA: 0, rowsB: 0 };
+  for (let rowsA = 0; rowsA * cartonB <= acrossCm + EPSILON; rowsA += 1) {
+    const rowsB = Math.floor((acrossCm - rowsA * cartonB + EPSILON) / cartonA);
+    const count =
+      rowsA * Math.floor((alongCm + EPSILON) / cartonA) +
+      rowsB * Math.floor((alongCm + EPSILON) / cartonB);
+    if (count > best.count) best = { count, rowsA, rowsB };
+  }
+  return best;
+}
+
 function findFloorPlacements(
   containerLengthCm: number,
   containerWidthCm: number,
   cartonLengthCm: number,
   cartonWidthCm: number,
 ): FloorPlacement[] {
-  const lengthwiseColumns = Math.floor(containerLengthCm / cartonLengthCm);
-  const crosswiseColumns = Math.floor(containerLengthCm / cartonWidthCm);
-  const maxLengthwiseRows = Math.floor(containerWidthCm / cartonWidthCm);
-  const maxCrosswiseRows = Math.floor(containerWidthCm / cartonLengthCm);
-
-  let bestLengthwiseRows = 0;
-  let bestCrosswiseRows = 0;
-  let bestCount = 0;
-
-  for (let lengthwiseRows = 0; lengthwiseRows <= maxLengthwiseRows; lengthwiseRows += 1) {
-    for (let crosswiseRows = 0; crosswiseRows <= maxCrosswiseRows; crosswiseRows += 1) {
-      const usedWidth =
-        lengthwiseRows * cartonWidthCm + crosswiseRows * cartonLengthCm;
-      if (usedWidth > containerWidthCm) continue;
-
-      const count =
-        lengthwiseRows * lengthwiseColumns +
-        crosswiseRows * crosswiseColumns;
-      if (count > bestCount) {
-        bestCount = count;
-        bestLengthwiseRows = lengthwiseRows;
-        bestCrosswiseRows = crosswiseRows;
-      }
-    }
-  }
-
+  // Bloques separados a lo ancho (filas) o a lo largo (secciones): se usa el mayor.
+  const byWidth = splitPattern(containerLengthCm, containerWidthCm, cartonLengthCm, cartonWidthCm);
+  const byLength = splitPattern(containerWidthCm, containerLengthCm, cartonWidthCm, cartonLengthCm);
   const placements: FloorPlacement[] = [];
-  let yCm = 0;
 
-  for (let row = 0; row < bestLengthwiseRows; row += 1) {
-    for (let column = 0; column < lengthwiseColumns; column += 1) {
-      placements.push({
-        xCm: column * cartonLengthCm,
-        yCm,
-        lengthCm: cartonLengthCm,
-        widthCm: cartonWidthCm,
-      });
-    }
-    yCm += cartonWidthCm;
+  if (byWidth.count >= byLength.count) {
+    let yCm = 0;
+    const block = (rows: number, lengthCm: number, widthCm: number) => {
+      const columns = Math.floor((containerLengthCm + EPSILON) / lengthCm);
+      for (let row = 0; row < rows; row += 1) {
+        for (let column = 0; column < columns; column += 1) {
+          placements.push({ xCm: column * lengthCm, yCm, lengthCm, widthCm });
+        }
+        yCm += widthCm;
+      }
+    };
+    block(byWidth.rowsA, cartonLengthCm, cartonWidthCm);
+    block(byWidth.rowsB, cartonWidthCm, cartonLengthCm);
+  } else {
+    let xCm = 0;
+    const block = (sections: number, lengthCm: number, widthCm: number) => {
+      const across = Math.floor((containerWidthCm + EPSILON) / widthCm);
+      for (let section = 0; section < sections; section += 1) {
+        for (let index = 0; index < across; index += 1) {
+          placements.push({ xCm, yCm: index * widthCm, lengthCm, widthCm });
+        }
+        xCm += lengthCm;
+      }
+    };
+    block(byLength.rowsA, cartonLengthCm, cartonWidthCm);
+    block(byLength.rowsB, cartonWidthCm, cartonLengthCm);
   }
 
-  for (let row = 0; row < bestCrosswiseRows; row += 1) {
-    for (let column = 0; column < crosswiseColumns; column += 1) {
-      placements.push({
-        xCm: column * cartonWidthCm,
-        yCm,
-        lengthCm: cartonWidthCm,
-        widthCm: cartonLengthCm,
-      });
-    }
-    yCm += cartonLengthCm;
-  }
+  // Orden de cargue: desde la pared frontal hacia la puerta.
+  return placements.sort((a, b) => a.xCm - b.xCm || a.yCm - b.yCm);
+}
 
-  return placements;
+export function clampDimensions(dimensions: CargoDimensionsCm): CargoDimensionsCm {
+  return {
+    lengthCm: Math.max(MIN_CARTON_CM, dimensions.lengthCm),
+    widthCm: Math.max(MIN_CARTON_CM, dimensions.widthCm),
+    heightCm: Math.max(MIN_CARTON_CM, dimensions.heightCm),
+  };
 }
 
 export function calculateStowage(input: StowageInput): StowageResult {
-  const { dimensions, container, quantity, grossWeightKg } = input;
+  const { container, quantity, grossWeightKg } = input;
+  const dimensions = clampDimensions(input.dimensions);
   const safeQuantity = Math.max(0, Math.floor(quantity));
   const cartonVolumeM3 =
     (dimensions.lengthCm * dimensions.widthCm * dimensions.heightCm) / 1_000_000;
@@ -133,7 +149,7 @@ export function calculateStowage(input: StowageInput): StowageResult {
     Math.max(dimensions.heightCm, input.maxStackHeightCm),
   );
   const stackLevels = input.stackable
-    ? Math.max(1, Math.floor(stackHeightCm / dimensions.heightCm))
+    ? Math.max(1, Math.floor((stackHeightCm + EPSILON) / dimensions.heightCm))
     : 1;
   const fitPossible = boxesByFloor > 0 && dimensions.heightCm <= containerHeightCm;
   const maxBoxesBySpace = fitPossible ? boxesByFloor * stackLevels : 0;

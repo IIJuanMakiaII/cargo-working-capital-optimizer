@@ -209,8 +209,8 @@ Controls and data surfaces share the same dark slate material and restrained edg
 ### Navigation
 - **Style:** Persistent parameter rail on wide layouts; it moves above the workspace on compact layouts.
 
-### ISO Load Diagram
-The interactive SVG uses the best floor orientation, visible free space, stacked levels, interior dimensions, and separate volume/payload meters. The red road-limit marker is positioned against the container payload scale.
+### ISO Load Viewer
+A Canvas viewer with three views: isometric 3D (rotatable by drag or buttons), top plan and side elevation, with dimension lines in monospace and a slider for visible stack levels. Levels cycle through a cool ramp (#0e7490, #2b5c9e, #0f766e, #4a5fb8); amber marks free space, green or rose marks the center of gravity. Beside it: volume and payload meters with the road-limit marker, free space per axis, and the front/door and side weight split.
 
 ## Do's and Don'ts
 
