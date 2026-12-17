@@ -41,6 +41,7 @@ src/
     ├── stowage.ts         # Lógica de cubicaje ISO 668, orientaciones, capas y regla vial
     └── workingCapital.ts  # Cálculo de capital inmovilizado, días en tránsito y punto de equilibrio LCL/FCL
 
+```
    
 ---
 
