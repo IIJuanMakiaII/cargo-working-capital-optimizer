@@ -41,7 +41,14 @@ src/
     ├── stowage.ts         # Lógica de cubicaje ISO 668, orientaciones, capas y regla vial
     └── workingCapital.ts  # Cálculo de capital inmovilizado, días en tránsito y punto de equilibrio LCL/FCL
 
-    Autor
-Juan Sebastián Otero Cerchar — Estudiante de Negocios Internacionales y Economía (Universidad del Magdalena)
-Portafolio · LinkedIn · GitHub
+   
+---
+
+## Autor
+
+**Juan Sebastián Otero Cerchar** — Estudiante de Negocios Internacionales y Economía (Universidad del Magdalena)  
+[Portafolio](https://iijuanmakiaii.github.io/portfolio/) · [LinkedIn](https://www.linkedin.com/in/juan-s-otero-c/) · [GitHub](https://github.com/IIJuanMakiaII)
+
+
+
 
