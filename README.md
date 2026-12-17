@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Optimizador de Cubicaje ISO 668 y Capital de Trabajo en Tránsito
 
-## Getting Started
+[![Demo en vivo](https://img.shields.io/badge/Demo_en_vivo-Vercel-0369A1?style=for-the-badge&logo=vercel&logoColor=white)](https://cargo-working-capital-optimizer.vercel.app)
+[![Next.js](https://img.shields.io/badge/Next.js-App_Router-0F172A?style=for-the-badge&logo=nextdotjs)](https://nextjs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-0369A1?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-Editorial_Light-475569?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 
-First, run the development server:
+> **Herramienta web interactiva de planificación logística y financiera** para operaciones de comercio exterior colombiano (exportación e importación). Integra cubicaje bajo estándar **ISO 668**, control de peso vial **Invías Colombia**, visor técnico **3D/2D** en tiempo real y modelado del capital de trabajo inmovilizado durante el tránsito marítimo.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+---
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Características principales
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **Motor de cubicaje ISO 668 (`20GP`, `40GP`, `40HC`):** Calcula cajas por nivel, número de capas, aprovechamiento volumétrico (`m³`), utilización de *payload* y combinación de orientaciones en planta.
+- **Control normativo vial por unidad (Colombia):** Evalúa el peso bruto de cada contenedor individual (**carga + tara**) frente al límite de **24,5 t** para tractocamión, ajustando la distribución y alertando estados (`Cumple`, `Recorta la unidad`, `Excede`, `Sin carga`).
+- **Visor técnico interactivo 3D / 2D (HTML5 Canvas):**
+  - **Vista 3D isométrica:** Rotación libre, estructura semitransparente con indicación de **Frente vs. Puerta**, diferenciación visual por nivel y sombras de contacto.
+  - **Vistas técnicas 2D:** **Planta (Vista Superior)** y **Alzado (Vista Lateral)** con retícula tipo plano CAD, cotas en metros y control deslizante (*slider*) de niveles.
+- **Distribución de peso y espacio libre:** Monitorea el balance frente/puerta y lateral, además de las holguras remanentes en largo, ancho y alto.
+- **Análisis de capital de trabajo y LCL vs. FCL:** Cuantifica el valor de la mercancía inmovilizada en tránsito según los días de navegación y estima el punto de equilibrio frente a carga consolidada (LCL).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+## Contenedores modelados
 
-To learn more about Next.js, take a look at the following resources:
+| Código ISO | Tipo | Largo interior | Ancho interior | Alto interior | Control vial Colombia |
+| :---: | :--- | :---: | :---: | :---: | :---: |
+| **`20GP`** | 20' Standard | `5,90 m` | `2,35 m` | `2,39 m` | Límite `24,5 t` (carga + tara) |
+| **`40GP`** | 40' Standard | `12,03 m` | `2,35 m` | `2,39 m` | Límite `24,5 t` (carga + tara) |
+| **`40HC`** | 40' High Cube | `12,03 m` | `2,35 m` | `2,69 m` | Límite `24,5 t` (carga + tara) |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Arquitectura del proyecto
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```text
+src/
+├── app/                   # Rutas Next.js, layout y estilos editoriales (Archivo + IBM Plex Mono)
+├── components/            # Visor 3D/2D Canvas, controles en pestañas y tarjetas de telemetría
+└── lib/
+    ├── stowage.ts         # Lógica de cubicaje ISO 668, orientaciones, capas y regla vial
+    └── workingCapital.ts  # Cálculo de capital inmovilizado, días en tránsito y punto de equilibrio LCL/FCL
